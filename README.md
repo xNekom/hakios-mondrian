@@ -4,17 +4,23 @@
 | --- | --- |
 | Device | Xiaomi 23013PC75G, Redmi K60 / POCO F5 Pro |
 | SoC | Qualcomm Snapdragon 8+ Gen 1 (SM8475, cape); `soc.dtsi` |
-| State | 2026-12-19: package and UEFI image built; no on-device boot yet. |
+| State | 2026-12-19: package, kernel, images and UEFI image built and validated offline; `fastboot boot` on this ABL resets to the active slot (Android), so the RAM route does not start. |
 
 Nothing here writes to the phone's storage. The image is started with `fastboot boot`, runs from
 RAM, and a reboot brings Android back. It needs an unlocked bootloader.
+
+**Blocked on the bootloader (2026-12-19):** `fastboot boot` returns `OKAY`, then the phone resets
+into the active slot (`b`, Android) about ten seconds later; `ro.boot.bootreason` is `bootloader`
+and `pstore` is empty. This matches ios-mondrian's measured note (`docs/ANDROID_CAPTURE.md`,
+`docs/DEVICE_MAP.md`): this ABL ignores `fastboot boot`. Running the image needs a `boot_<slot>`
+write after a backup, which is not done without explicit approval.
 
 ## State
 
 | What | Feature / boot argument | State |
 | --- | --- | --- |
-| Boot to the loader | none | image built, not yet started on the phone |
-| Boot to the kernel log | none | kernel building |
+| Boot to the loader | none | image built and validated; `fastboot boot` resets to Android on this ABL |
+| Boot to the kernel log | none | kernel built with cctools `ld64`; not started on the phone |
 | Boot to the home screen | none | not yet |
 | Touch | `touch-goodix` / `touchscreen=1` | off: the GENI FIFO is disabled on this unit, so the driver needs the bit-banged path |
 | Buttons | `buttons-pmic` / `buttons=1` | off until the first boot |
@@ -50,6 +56,13 @@ never committed.
 
 - Android lives on slot `b`; slot `a` carries the iOS 16 shim. A boot that fails enough times falls
   back to `boot_b`.
+- Build results 2026-12-19 (host recipe in `docs/build-host.md`): kernel 19,268,824 bytes linked with
+  theos' `ld64` (LLVM's `ld64.lld` links but is not laid out for booting), iOS 27.2 (24B119) unpacked
+  with the iPhone 12,1 identity, `root26-darwin.apfs` 42 MB, `system27-ram.apfs` 4.26 GB, phone
+  firmware selected from the dump (`goodix_firmware_m11a.bin`, `adsp.*`, Wi-Fi, audio) into
+  `~/darwin_kernel/kernel/firmware/mondrian/`.
+- To boot without `fastboot boot` the only route is writing a boot slot after backing it up:
+  `boot_a` is slot `a` (the iOS 16 shim) and `boot_b` is Android's kernel; nothing has been flashed.
 - `0xF0000000` is outside this phone's RAM (the free windows start at `0x80000000`, `0xf4600000`
   and `0x840000000`), so both OpenDuet's `PayloadBase` and the loader's `PAYLOAD_BASE` are
   `0xB0000000`.
