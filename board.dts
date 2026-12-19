@@ -1,0 +1,75 @@
+/dts-v1/;
+
+// mondrian: Redmi K60 / POCO F5 Pro (Xiaomi 23013PC75G), SM8475.
+// Started by tools/boards.py new from the phone's live device tree; the values below were checked
+// against the dump (boot 24B119) and the SM8450 clock drivers. Nothing here writes to the phone.
+/ {
+	name = "mondrian";                      // what the loader puts in /chosen/darwin-board
+	description = "Redmi K60 / POCO F5 Pro";
+	soc = "sm8475";
+
+	// Nothing yet: a feature is listed once its driver has been seen to work on this board.
+	features = <>;
+
+	// The panel: qcom,mdss_dsi_m11a_42_02_0a_dsc_cmd (Sharp QHD command-mode DSC panel).
+	backlight {
+		type = "dcs";
+		panel-mode = "command";
+		min = <8>;
+		max = <4095>;
+		bytes = <2>;
+		byte-order = "msb-first";
+	};
+
+	// The keys on the PMICs: a peripheral is SPMI slave << 8 | the high byte of its registers.
+	buttons {
+		pon = <0x013>;                  // pon_hlos@1300 of the PMK8350 (slave 0): power, and volume down on RESIN_N
+		pon-name = "the PMK8350's power-on block";
+		volume-up = <0x18d>;            // GPIO6 of the PM8350 (slave 1)
+		volume-up-name = "GPIO6 of the PM8350";
+	};
+
+	// The PMIC's real-time clock, read once at boot (rtc=0 leaves it alone).
+	rtc {
+		peripheral = <0x061>;
+		name = "the PMK8350's RTC";
+	};
+
+	// The flashlight's part on the PMIC: the flash LED module and its temperature alarm.
+	torch {
+		flash = <0x2ee>;
+		alarm = <0x20a>;
+	};
+
+	// The touch controller is a Goodix on QUP4 (serial engine 4), GPIO 16 to 19, interrupt 21,
+	// reset 20. The GENI FIFO is disabled on this unit (the DMA path wedges the interconnect), so
+	// touch stays off until the bit-banged path is written.
+	// touch {
+	// 	serial-engine = <0x00990000>;
+	// 	interrupt = <21>;
+	// 	reset = <20>;
+	// 	coordinates = <14400 32000>;
+	// };
+
+	// The microphones' codec (a WCD938x on the SoC's SoundWire): its reset pin.
+	mic {
+		codec-reset = <43>;
+	};
+
+	// The loader (arch/arm64/boot/) under this phone's UEFI. It tells boards apart by the
+	// framebuffer the UEFI reports.
+	loader {
+		fb-base = <0xb8000000>;         // the splash framebuffer ABL leaves (1440x3200, stride 0x1680)
+		log-other-cpu;
+	};
+
+	// How the phone is started from RAM: the board's own boot arguments. The profile adds the
+	// bring-up ones (one core, software drawing) over these.
+	boot {
+		fastboot-product = "mondrian";
+		cpus = <8>;
+		bootargs = "bootcpu=7", "cpufreq=0", "ddr=0", "touchscreen=0", "buttons=0",
+		           "gpu=0", "metal=0", "backlight=0", "fb_hz=60", "thermal=0",
+		           "launchd_unsecure_cache=1", "loader_return_after=0";
+	};
+};

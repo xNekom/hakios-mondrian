@@ -1,0 +1,7 @@
+# Apple's data and the phone's firmware never enter a repository
+identity.h
+identity.bin
+firmware/
+*.img
+*.apfs
+out/

@@ -1,0 +1,36 @@
+{
+  "codename": "mondrian",
+  "vendor": "xiaomi",
+  "title": "Redmi K60 / POCO F5 Pro",
+  "product": "darwin_mondrian",
+  "soc": "sm8475",
+  "soc_family": "sm8xxx",
+  "cpus": 8,
+  "framebuffer": "0xb8000000",
+  "display": {
+    "width": 1440,
+    "height": 3200
+  },
+  "default_defconfig": "qcom_generic",
+  "boot": {
+    "fastboot_product": "mondrian",
+    "header_version": 4,
+    "page": 4096,
+    "os_version": 570425771,
+    "ab": true
+  },
+  "bootargs": [
+    "-v",
+    "cpus=1",
+    "console_screen=1",
+    "console_scale=2",
+    "launchd_unsecure_cache=1",
+    "thermal=0"
+  ],
+  "apple": {
+    "name": "iPhone 11",
+    "model": "iPhone12,1",
+    "system": "iOS",
+    "build": "24B119"
+  }
+}

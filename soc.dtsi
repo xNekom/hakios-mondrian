@@ -1,0 +1,85 @@
+/dts-v1/;
+
+// sm8475 (Snapdragon 8+ Gen 1, cape). Started by tools/boards.py new from the phone's live
+// device tree; the clock offsets are from Linux's gcc-sm8450.c and dispcc-sm8450.c.
+/ {
+	name = "sm8475";
+	description = "Qualcomm Snapdragon 8+ Gen 1 (SM8475, cape)";
+
+	// The clocks the display block's registers need before they can be read.
+	clocks {
+		gcc = <0x00100000>;             // clock-controller@100000 (qcom,cape-gcc)
+		gcc-disp-ahb-cbcr = <0x37004>;  // gcc_disp_ahb_clk: its .halt_reg
+		dispcc = <0x0af00000>;          // clock-controller@af00000 (qcom,cape-dispcc)
+		dispcc-mdss-gdscr = <0x9000>;   // the display block's power switch (mdss_gdsc)
+		dispcc-mdss-ahb-cbcr = <0x80a4>; // disp_cc_mdss_ahb_clk
+	};
+
+	display {
+		dsi0 = <0x0ae94000>;            // the first DSI controller (cell-index 0), reg "dsi_ctrl"
+		intf1 = <0x0ae36000>;           // optional, for "display-scan": the same node's reg "mdp_intf_base"
+	};
+
+	// The SoC's own pins (TLMM), for the part drivers that drive them.
+	pins {
+		tlmm = <0x0f100000>;            // GPIO 0's registers; GPIO n's are 0x1000 n further
+	};
+
+	// The PMIC arbiter (qcom,spmi-pmic-arb), by its reg-names.
+	spmi {
+		core = <0x0c400000>;            // "core"
+		cnfg = <0x0c42d000>;            // "cnfg"
+		observer = <0x0c440000>;        // "obsrvr": reads
+		ee = <0>;
+		channels = <0x0c500000>;        // "chnls": writes
+	};
+
+	// RPMh: for "ddr-rpmh", "adsp" and "gpu-a660", and the part drivers that ask it for a supply.
+	rpmh {
+		cmd-db = <0x80860000>;          // the reserved-memory node with compatible "qcom,cmd-db"
+		cmd-db-size = <0x00020000>;
+		rsc = <0x17a20000>;             // the qcom,rpmh-rsc with qcom,drv-id = <2> (apps_rsc): its reg "drv-2"
+		tcs-offset = <0xd00>;
+	};
+
+	// The way to the SoC's other processors, for "adsp" and "wifi-wcn6750".
+	ipc {
+		aoss = <0x0c300000>;            // qcom,qmp-mbox (Linux: qcom,aoss-qmp)
+		ipcc = <0x0ed18000>;            // qcom,ipcc
+		smem = <0x80900000>;            // the qcom,smem node's memory-region
+		smem-size = <0x00200000>;
+		smem-lock = <0x01f43000>;       // hwlocks = <&tcsr_mutex 3>
+	};
+
+	// The SMMU between the SoC's devices and memory.
+	smmu {
+		apps = <0x15000000>;            // apps_smmu
+		audio-stream = <0x1801 0x0>;
+		camera-stream = <0x800 0x460>;
+	};
+
+	// Temperature, for a board's thermal { }.
+	thermal {
+		tsens = <0x0c263000 0x0c265000>;
+	};
+
+	// The cores' frequency hardware, for "cpufreq-epss" and a board's thermal { }.
+	cpufreq {
+		epss = <0x17d91000>;
+		epss-domain-size = <0x1000>;
+		domain-cores = <4 3 1>;
+	};
+
+	// What the loader (arch/arm64/boot/) tells the kernel of the machine.
+	platform {
+		io-base = <0x00400000>;         // one window over the SoC's peripherals, never 0
+		io-size = <0x3FC00000>;
+		psci = "smc";
+		gic-dist = <0x17100000>;
+		gic-redist = <0x17180000>;
+		ufs = <0x01d84000>;             // the UFS host controller (ufshc reg "ufs_mem")
+		cores = <8>;
+		core-shift = <8>;
+		small-cores = <0xf>;
+	};
+};
