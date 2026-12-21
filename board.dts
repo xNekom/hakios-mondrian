@@ -8,8 +8,17 @@
 	description = "Redmi K60 / POCO F5 Pro";
 	soc = "sm8475";
 
-	// Nothing yet: a feature is listed once its driver has been seen to work on this board.
-	features = <>;
+	// A feature is listed once its driver has been seen to work on this board.
+	features = "buttons-pmic", "ddr-rpmh", "cpufreq-epss", "torch-pm8350c", "touch-goodix", "display-scan", "adsp", "slpi", "speaker-aw88261", "haptic-pm8350b", "gpu-a730", "mic-wcd938x", "bluetooth-wcn-uart";
+
+	// The SoC's temperature sensors (thermal { } in soc.dtsi) and the three
+	// EPSS groups (4/3/1 cores) feed the thermal limiter (board/thermal.c):
+	// with "thermal=2" it holds the cores back row by row from 70.0 C and
+	// gives them back at 62.0 C. Floors: the first row at or above these MHz
+	// (little 1804, big 633-2496, prime 787-2995).
+	thermal {
+		floor-mhz = <806 960 1000>;
+	};
 
 	// The panel: qcom,mdss_dsi_m11a_42_02_0a_dsc_cmd (Sharp QHD command-mode DSC panel).
 	backlight {
@@ -41,20 +50,124 @@
 		alarm = <0x20a>;
 	};
 
-	// The touch controller is a Goodix on QUP4 (serial engine 4), GPIO 16 to 19, interrupt 21,
-	// reset 20. The GENI FIFO is disabled on this unit (the DMA path wedges the interconnect), so
-	// touch stays off until the bit-banged path is written.
-	// touch {
-	// 	serial-engine = <0x00990000>;
-	// 	interrupt = <21>;
-	// 	reset = <20>;
-	// 	coordinates = <14400 32000>;
-	// };
+	// The audio DSP: firmware adsp.mdt/adsp.bNN in the small image's /fw; reserved memory from the
+	// phone's tree (adsp_region@9fd00000, 0x3100000 = 49 MiB); IPC, shared memory and RPMh in soc.dtsi.
+	adsp {
+		firmware = "fw";
+		memory = <0x9fd00000>;
+		memory-size = <0x03100000>;
+		// This DSP's battery manager reports the charge counter (property 15) in mAh: 4746 while
+		// the learnt full charge (18) is 4746000 uAh and the designed one (17) 5160000 uAh.
+		charge-counter-multiplier = <1000>;
+	};
+
+	// The sensors DSP (SLPI): firmware slpi.mdt/slpi.bNN in the small image's /fw; reserved memory from the
+	// phone's tree (slpi_region@88000000, 0x1900000 = 25 MiB). Its GLINK/SMP2P and QRTR are the dsps edge.
+	slpi {
+		firmware = "fw";
+		memory = <0x88000000>;
+		memory-size = <0x01900000>;
+	};
+
+	// The touch controller is a Goodix GT9916S on QUP4 (serial engine 4, spi@990000 = SE4), GPIO 16
+	// to 19, interrupt 21, reset 20, AVDD switched by GPIO 71, I/O supply L2C (ldoc2). The unit has
+	// no vendor straps (a single Goodix controller), so vendor-pins is left out. The clocks are
+	// cape-gcc's: the wrapper's two bus clocks and SE4's own (their halt_reg offsets); the votes are
+	// in 0x62008, bits 9/8/6/7/14 (core 2x, core, m_ahb, s_ahb, SE4). SE4's rate generator starts
+	// at CMD_RCGR 0x274e4, eight bytes after its CBCR 0x274dc, so se-rcg names it explicitly.
+	touch {
+		serial-engine = <0x00990000>;
+		clocks = <0x27004 0x27008 0x274dc>;
+		se-rcg = <0x274e4>;
+		vote-register = <0x62008>;
+		votes = <9 8 6 7 14>;
+		bus-pins = <16 17 18 19>;
+		interrupt = <21>;
+		reset = <20>;
+		analog-enable = <71>;
+		io-supply = "ldoc2";
+		coordinates = <14400 32000>;
+	};
 
 	// The microphones' codec (a WCD938x on the SoC's SoundWire): its reset pin.
 	mic {
 		codec-reset = <43>;
 	};
+
+	// The QCA6490's Bluetooth half: Qualcomm H4 on QUPv3_2 SE20 at 0x894000 (wrapper 0x8c0000),
+	// its four lines GPIO 76-79 as qup20 (function 1). BT_EN is the SoC's own GPIO 81 (active high
+	// enable, not a PMIC GPIO); GPIO 204 is the XO clock buffer raised around reset release; GPIO 82
+	// is the part's SW_CTRL "up" input. Cape GCC: the vote register 0x62010 has the five bits
+	// 3/0/2/1/9 (core 2x, core, m_ahb, s_ahb, SE20), their halt registers are 0x2e004/0x2e008/0x2e610,
+	// and the engine's root is CMD_RCGR 0x2e618 (7.3728 MHz from GPLL0_OUT_EVEN). RPMh rails from
+	// the live bt_qca6490 node: smpb11 (vdd-aon, -dig, -rfa-0p8, -rfacmn), smpb10 (vdd-io), smpc1
+	// (vdd-rfa1), smpb12 (vdd-rfa2), ldoe7 (vdd-asd) and smpe3 (vreg-ipa). The phone's own firmware
+	// (firmware/mondrian/fw, never in the repository): hpbtfw21.tlv and hpnv21.bin.
+	bluetooth {
+		serial-engine = <0x00894000>;
+		wrapper = <0x008c0000>;
+		clocks = <0x2e004 0x2e008 0x2e610>;
+		clock-source = <0x2e618>;
+		vote-register = <0x62010>;
+		votes = <3 0 2 1 9>;
+		uart-pins = <76 77 78 79>;
+		uart-function = <1>;
+		reset-pin = <81>;
+		xo-clk-pin = <204>;
+		sw-ctrl = <82>;
+		firmware = "fw";
+		rampatch = "hpbtfw21.tlv";
+		nvm = "hpnv21.bin";
+		// No supplies or supply-mv: the loader leaves the rails on; voting them resets this unit
+		// (measured 2026-12-20: with the six votes the phone restarts before the kernel logs).
+		// The live node's rails are smpb11, smpb10, smpc1, smpb12, ldoe7 and smpe3.
+	};
+
+	// The QCA6490's Wi-Fi half: a WCN6855 on PCIe0. Its host controller, endpoint and (next) the
+	// driver are brought up by board/wifi.c when wifi=1. The pool is kept from early on for ath11k.
+	wifi {
+		radio-model = <1>;
+		early-pool-mb = <80>;
+	};
+
+	// The speakers' two Awinic AW88261 smart amplifiers: I2C on QUPv3_2 SE15 (GPIO 56 data, 57 clock;
+	// the live tree's qupv3_se15_i2c_active, function qup15), addresses 0x34 (sound-channel 0) and
+	// 0x35 (channel 1), interrupts on GPIO 88 and 63. The live tree's reset pins are GPIO 1 and 3,
+	// and the speaker switch GPIO 52. Their TDM is the tertiary interface (tdm 2, tert_tdm in the
+	// live tree): GPIO 121 bit clock, 123 frame sync, 122 data in, 124 data out, all function mi2s2
+	// (TLMM function 1), 1.536 MHz on the live tree (tx-lines 3).
+	speaker {
+		sda = <56>;
+		scl = <57>;
+		addresses = <0x34 0x35>;
+		interrupts = <88 63>;
+		sound-pins = <121 123 122 124>;
+		sound-function = <1>;
+		tdm = <2>;
+		resets = <1 3>;
+		switch = <52>;
+	};
+
+	// The GPU (feature "gpu-a730"): Adreno 730v3 (gen7-4-0, chip 0x07030002) from the live
+	// tree's qcom,kgsl-3d0 and its pwrlevels: 13 OPPs from 220 to 900 MHz. The A730 code
+	// reads gmem/speeds; the A660-only register values are kept for the shared profile.
+	gpu {
+		model = "Adreno730v3";
+		chip-id = <0x07030002>;
+		firmware = "fw";
+		gmem-kb = <2048>;               // gen7-4-0 profile
+		primitive-fifo = <0x00200000>;
+		hang-cycles = <0xcfffff>;
+		uche-cmdq-config = <0x6690e>;   // a730 (6<<16)|(6<<12)|(9<<8)|BIT(3)|BIT(2)|2
+		speed-fuse = <0x1e9>;           // not read by the A730 path; model/chip-id come from the DT
+		gaming-fuse = <0x1f5>;
+		highest-bank-bit = <14>;
+		gcc-debug-gpucc = <0x0>;        // unused by the A730 path
+		speeds-khz = <220000 285000 324000 364000 439000 515000 580000 645000 710000 765000 815000 862000 900000>;
+		speed-levels = <0x30 0x38 0x40 0x50 0x60 0x80 0x90 0xc0 0xe0 0x100 0x140 0x180 0x1a0>;
+		default-speed = <2>;            // 285 MHz idle OPP (the iPhone-era port's perf index 2)
+	};
+
 
 	// The loader (arch/arm64/boot/) under this phone's UEFI. It tells boards apart by the
 	// framebuffer the UEFI reports.

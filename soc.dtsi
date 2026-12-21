@@ -51,11 +51,41 @@
 		smem-lock = <0x01f43000>;       // hwlocks = <&tcsr_mutex 3>
 	};
 
+	// The Adreno 730's blocks, for the feature "gpu-a730". From the phone's live device tree:
+	// qcom,kgsl-3d0@3d00000 (kgsl_3d0_reg_memory 3d00000, rscc 3d50000, cx_misc 3d9e000),
+	// qcom,gmu@3d69000 (gmu 3d68000, gmu_pdc 0b290000), clock-controller@3d90000 (cape-gpucc),
+	// kgsl-smmu@3da0000 (qcom,adreno-smmu), gpu_microcode_region@8b91a000.
+	adreno {
+		gpu = <0x03d00000>;             // qcom,kgsl-3d0, reg "kgsl_3d0_reg_memory"
+		gmu = <0x03d68000>;             // qcom,gmu, reg "gmu" (0x37000 long; gen7 offsets are dword*4 - 0x68000)
+		gpucc = <0x03d90000>;           // qcom,cape-gpucc (SM8475 offsets, 0xa000 long)
+		cx-misc = <0x03d9e000>;         // qcom,kgsl-3d0, reg "cx_misc"
+		rscc = <0x03d50000>;            // qcom,kgsl-3d0, reg "rscc" (0x10000 long)
+		smmu = <0x03da0000>;            // kgsl-smmu@3da0000 (qcom,adreno-smmu, 21 contexts, 0x40000 long)
+		pdc = <0x0b290000>;             // qcom,gmu, reg "gmu_pdc"
+		qfprom = <0x00780000>;          // the fuses (the A730 profile takes model/chip-id from the DT)
+		tsens = <0x0c265000>;           // the GPU's two TSENS sensors
+	};
+
 	// The SMMU between the SoC's devices and memory.
 	smmu {
 		apps = <0x15000000>;            // apps_smmu
 		audio-stream = <0x1801 0x0>;
 		camera-stream = <0x800 0x460>;
+	};
+
+	// The low-power audio subsystem's blocks on the microphones' path (qcom,lpass-cdc
+	// in the phone's live tree: va-macro@33F0000, tx-macro@3220000, the VA macro's
+	// SoundWire master at 0x33b0000, and lpi_pinctrl@3440000), for "mic-wcd938x".
+	lpass {
+		tx-macro = <0x03220000>;        // tx-macro@3220000
+		va-macro = <0x033f0000>;        // va-macro@33F0000
+		tx-swr = <0x033b0000>;          // its tx_swr_master (swrm-io-base)
+		tx-swr-hctl = <0x032a90a8>;     // LPASS_AUDIO_SWR_TX_CGCR (0x032a90a0 is RX)
+		lpi = <0x03440000>;             // lpi_pinctrl@3440000
+		lpi-slew = <0x034da000>;        // qcom,slew-reg
+		swr-tx-pins = <0 1 2 14>;       // tx_swr_clk, tx_swr_data0..2 (lpi_pinctrl's groups)
+		swr-tx-slew = <0 2 4 6>;        // each one's slew field (qcom,lpi-slew-offset-tbl)
 	};
 
 	// Temperature, for a board's thermal { }.
@@ -77,6 +107,8 @@
 		psci = "smc";
 		gic-dist = <0x17100000>;
 		gic-redist = <0x17180000>;
+		gic-redist-size = <0x200000>;   // 8 redistributors, 0x40000 apart (the phone's tree: redistributor-stride = 0x40000)
+		gic-redist-stride = <0x40000>;
 		ufs = <0x01d84000>;             // the UFS host controller (ufshc reg "ufs_mem")
 		cores = <8>;
 		core-shift = <8>;
